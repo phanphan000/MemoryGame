@@ -36,6 +36,7 @@ public class MainActivity extends AppCompatActivity {
     // Xử lý thời gian
     private final Handler handler = new Handler();
     private Runnable pendingMismatchRunnable;
+    private Runnable pendingMatchRunnable;
 
     // Kích thước bàn cờ hiện tại
     private int currentRows = 4;
@@ -199,25 +200,30 @@ public class MainActivity extends AppCompatActivity {
     // Bắt đầu game mới
     private void startNewGame(int rows, int columns) {
 
-        // Hủy tác vụ úp thẻ của ván trước
-        if (pendingMismatchRunnable != null) {
-            handler.removeCallbacks(pendingMismatchRunnable);
-            pendingMismatchRunnable = null;
-        }
-
-        currentRows = rows;
-        currentColumns = columns;
-
-        gameManager.startGame(
-                rows,
-                columns,
-                imageResources
-        );
-
-        updateScore();
-
-        gameBoard.post(() -> renderBoard(rows, columns));
+    // Hủy tác vụ đang chờ của ván trước
+    if (pendingMismatchRunnable != null) {
+        handler.removeCallbacks(pendingMismatchRunnable);
+        pendingMismatchRunnable = null;
     }
+
+    if (pendingMatchRunnable != null) {
+        handler.removeCallbacks(pendingMatchRunnable);
+        pendingMatchRunnable = null;
+    }
+
+    currentRows = rows;
+    currentColumns = columns;
+
+    gameManager.startGame(
+            rows,
+            columns,
+            imageResources
+    );
+
+    updateScore();
+
+    gameBoard.post(() -> renderBoard(rows, columns));
+}
 
     // Tạo bàn cờ
     private void renderBoard(int rows, int columns) {
@@ -295,69 +301,111 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // Cập nhật hình ảnh của một thẻ
-    private void updateCardView(ImageView cardView, int index) {
+private void updateCardView(ImageView cardView, int index) {
 
-        Card card = gameManager.getCard(index);
+    Card card = gameManager.getCard(index);
 
-        GradientDrawable background = new GradientDrawable();
-        background.setCornerRadius(dpToPx(8));
+    GradientDrawable background = new GradientDrawable();
+    background.setCornerRadius(dpToPx(8));
 
-        if (card.isMatched()) {
+    if (card.isMatched()) {
 
-            background.setColor(Color.rgb(45, 105, 55));
+        // Ẩn thẻ đã ghép đúng
+        cardView.setImageDrawable(null);
+        cardView.setBackgroundColor(Color.TRANSPARENT);
+        cardView.setVisibility(View.INVISIBLE);
 
-            cardView.setImageResource(card.getImageResource());
+    } else if (card.isFaceUp()) {
 
-            cardView.setAlpha(0.65f);
+        background.setColor(Color.WHITE);
 
-        } else if (card.isFaceUp()) {
+        cardView.setImageResource(card.getImageResource());
+        cardView.setAlpha(1f);
+        cardView.setVisibility(View.VISIBLE);
 
-            background.setColor(Color.WHITE);
+        cardView.setBackground(background);
 
-            cardView.setImageResource(card.getImageResource());
+    } else {
 
-            cardView.setAlpha(1f);
+        background.setColor(Color.rgb(76, 160, 65));
 
-        } else {
-
-            background.setColor(Color.rgb(76, 160, 65));
-
-            cardView.setImageResource(R.drawable.card_back);
-
-            cardView.setAlpha(1f);
-        }
+        cardView.setImageResource(R.drawable.card_back);
+        cardView.setAlpha(1f);
+        cardView.setVisibility(View.VISIBLE);
 
         cardView.setBackground(background);
     }
+}
 
-    // Xử lý người chơi chọn thẻ
-    private void onCardClicked(int index) {
+// Hiển thị mặt trước của một thẻ
+private void showCardFace(int index) {
 
-        GameManager.FlipResult result =
-                gameManager.flipCard(index);
+    ImageView cardView =
+            (ImageView) gameBoard.getChildAt(index);
 
-        if (result == GameManager.FlipResult.INVALID) {
-            return;
-        }
+    Card card = gameManager.getCard(index);
 
-        refreshBoard();
+    GradientDrawable background = new GradientDrawable();
+    background.setColor(Color.WHITE);
+    background.setCornerRadius(dpToPx(8));
 
-        updateScore();
+    cardView.setBackground(background);
+    cardView.setImageResource(card.getImageResource());
+    cardView.setAlpha(1f);
+    cardView.setVisibility(View.VISIBLE);
+}
+    
+// Xử lý người chơi chọn thẻ
+private void onCardClicked(int index) {
 
-        if (result == GameManager.FlipResult.MATCH) {
+    // Không cho chọn thẻ khi đang chờ xử lý
+    if (pendingMatchRunnable != null ||
+            pendingMismatchRunnable != null) {
+        return;
+    }
 
-            Toast.makeText(
-                    this,
-                    "Correct match!",
-                    Toast.LENGTH_SHORT
-            ).show();
+    GameManager.FlipResult result =
+            gameManager.flipCard(index);
+
+    if (result == GameManager.FlipResult.INVALID) {
+        return;
+    }
+
+    updateScore();
+
+    if (result == GameManager.FlipResult.MATCH) {
+
+        // Hiển thị thẻ vừa chọn mà không ẩn cặp đã ghép
+        showCardFace(index);
+
+        Toast.makeText(
+                this,
+                "Correct match!",
+                Toast.LENGTH_SHORT
+        ).show();
+
+        // Chờ 800ms rồi mới ẩn cặp thẻ
+        pendingMatchRunnable = () -> {
+
+            refreshBoard();
+
+            pendingMatchRunnable = null;
 
             if (gameManager.isGameWon()) {
                 showWinDialog();
             }
+        };
 
-        } else if (result == GameManager.FlipResult.MISMATCH) {
+        handler.postDelayed(pendingMatchRunnable, 800);
 
+    } else {
+
+        // Cập nhật bàn cờ để hiển thị thẻ vừa chọn
+        refreshBoard();
+
+        if (result == GameManager.FlipResult.MISMATCH) {
+
+            // Chờ 1000ms rồi úp lại hai thẻ sai
             pendingMismatchRunnable = () -> {
 
                 gameManager.hideUnmatchedCards();
@@ -370,6 +418,8 @@ public class MainActivity extends AppCompatActivity {
             handler.postDelayed(pendingMismatchRunnable, 1000);
         }
     }
+}
+
 
     // Cập nhật toàn bộ bàn cờ
     private void refreshBoard() {

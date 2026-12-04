@@ -1,21 +1,23 @@
 
 package com.example.memorygame;
 
+import android.app.AlertDialog;
+import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.os.Handler;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.GridLayout;
+import android.widget.ImageView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.app.AlertDialog;
+
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -33,26 +35,37 @@ public class MainActivity extends AppCompatActivity {
 
     // Xử lý thời gian
     private final Handler handler = new Handler();
+    private Runnable pendingMismatchRunnable;
 
     // Kích thước bàn cờ hiện tại
     private int currentRows = 4;
     private int currentColumns = 4;
 
-    // 18 hình ảnh tạm thời
-    private final String[] fruits = {
-            "🍎", "🍌", "🍊", "🍇",
-            "🍓", "🍉", "🍍", "🥝",
-            "🍒", "🥑", "🍑", "🥥",
-            "🍋", "🍐", "🥭", "🫐",
-            "🍈", "🥕"
+    // 18 hình ảnh hoa quả
+    private final int[] imageResources = {
+            R.drawable.fruit_01,
+            R.drawable.fruit_02,
+            R.drawable.fruit_03,
+            R.drawable.fruit_04,
+            R.drawable.fruit_05,
+            R.drawable.fruit_06,
+            R.drawable.fruit_07,
+            R.drawable.fruit_08,
+            R.drawable.fruit_09,
+            R.drawable.fruit_10,
+            R.drawable.fruit_11,
+            R.drawable.fruit_12,
+            R.drawable.fruit_13,
+            R.drawable.fruit_14,
+            R.drawable.fruit_15,
+            R.drawable.fruit_16,
+            R.drawable.fruit_17,
+            R.drawable.fruit_18
     };
 
-    // ID đại diện cho các hình ảnh
-    private final int[] imageResources = {
-            1, 2, 3, 4, 5, 6,
-            7, 8, 9, 10, 11, 12,
-            13, 14, 15, 16, 17, 18
-    };
+    // Nhạc nền
+    private MediaPlayer backgroundPlayer;
+    private boolean musicEnabled = true;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -60,20 +73,18 @@ public class MainActivity extends AppCompatActivity {
 
         setContentView(R.layout.activity_main);
 
-        // Khởi tạo các thành phần giao diện
         initializeViews();
 
-        // Khởi tạo GameManager
         gameManager = new GameManager();
 
-        // Thiết lập danh sách kích thước
         setupSpinner();
 
-        // Thiết lập nút Settings
         btnSettings.setOnClickListener(v -> openSettings());
+
+        initializeBackgroundMusic();
     }
 
-    // Ánh xạ các View từ XML
+    // Ánh xạ View
     private void initializeViews() {
 
         spinnerBoardSize = findViewById(R.id.spinnerBoardSize);
@@ -83,7 +94,43 @@ public class MainActivity extends AppCompatActivity {
         btnSettings = findViewById(R.id.btnSettings);
     }
 
-    // Thiết lập danh sách chọn kích thước
+    // Khởi tạo nhạc nền
+    private void initializeBackgroundMusic() {
+
+        backgroundPlayer = MediaPlayer.create(
+                this,
+                R.raw.background_music
+        );
+
+        if (backgroundPlayer != null) {
+            backgroundPlayer.setLooping(true);
+        }
+    }
+
+    // Bật hoặc tắt nhạc
+    private void setMusicEnabled(boolean enabled) {
+
+        musicEnabled = enabled;
+
+        if (backgroundPlayer == null) {
+            return;
+        }
+
+        if (musicEnabled) {
+
+            if (!backgroundPlayer.isPlaying()) {
+                backgroundPlayer.start();
+            }
+
+        } else {
+
+            if (backgroundPlayer.isPlaying()) {
+                backgroundPlayer.pause();
+            }
+        }
+    }
+
+    // Thiết lập danh sách kích thước
     private void setupSpinner() {
 
         String[] boardSizes = {
@@ -137,7 +184,6 @@ public class MainActivity extends AppCompatActivity {
                                 selectedSize[1]
                         );
 
-                        // Đưa Spinner về New Game
                         spinnerBoardSize.setSelection(0);
                     }
 
@@ -150,8 +196,14 @@ public class MainActivity extends AppCompatActivity {
         );
     }
 
-    // Bắt đầu trò chơi mới
+    // Bắt đầu game mới
     private void startNewGame(int rows, int columns) {
+
+        // Hủy tác vụ úp thẻ của ván trước
+        if (pendingMismatchRunnable != null) {
+            handler.removeCallbacks(pendingMismatchRunnable);
+            pendingMismatchRunnable = null;
+        }
 
         currentRows = rows;
         currentColumns = columns;
@@ -164,11 +216,10 @@ public class MainActivity extends AppCompatActivity {
 
         updateScore();
 
-        // Chờ GridLayout có kích thước thực tế
         gameBoard.post(() -> renderBoard(rows, columns));
     }
 
-    // Tạo bàn cờ động
+    // Tạo bàn cờ
     private void renderBoard(int rows, int columns) {
 
         gameBoard.removeAllViews();
@@ -194,27 +245,29 @@ public class MainActivity extends AppCompatActivity {
         int cellHeight =
                 (availableHeight - gap * (rows + 1)) / rows;
 
-        int cellSize = Math.min(cellWidth, cellHeight);
+        int cellSize = Math.max(1, Math.min(cellWidth, cellHeight));
 
         for (int i = 0; i < gameManager.getCards().size(); i++) {
 
             final int index = i;
 
-            TextView cardView = new TextView(this);
+            ImageView cardView = new ImageView(this);
 
-            cardView.setGravity(Gravity.CENTER);
+            cardView.setScaleType(ImageView.ScaleType.FIT_CENTER);
 
-            cardView.setTextSize(
-                    TypedValue.COMPLEX_UNIT_SP,
-                    Math.max(18, Math.min(32, cellSize * 0.42f))
+            cardView.setPadding(
+                    dpToPx(4),
+                    dpToPx(4),
+                    dpToPx(4),
+                    dpToPx(4)
             );
 
-            cardView.setTypeface(
-                    null,
-                    Typeface.BOLD
-            );
+            GradientDrawable background = new GradientDrawable();
+            background.setColor(Color.rgb(76, 160, 65));
+            background.setCornerRadius(dpToPx(8));
 
-            cardView.setTextColor(Color.WHITE);
+            cardView.setBackground(background);
+            cardView.setClipToOutline(true);
 
             GridLayout.LayoutParams params =
                     new GridLayout.LayoutParams();
@@ -231,10 +284,8 @@ public class MainActivity extends AppCompatActivity {
 
             cardView.setLayoutParams(params);
 
-            // Hiển thị trạng thái ban đầu
             updateCardView(cardView, index);
 
-            // Xử lý khi người chơi nhấn thẻ
             cardView.setOnClickListener(v -> {
                 onCardClicked(index);
             });
@@ -243,24 +294,27 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // Cập nhật giao diện một thẻ
-    private void updateCardView(TextView cardView, int index) {
+    // Cập nhật hình ảnh của một thẻ
+    private void updateCardView(ImageView cardView, int index) {
 
         Card card = gameManager.getCard(index);
 
         GradientDrawable background = new GradientDrawable();
-
         background.setCornerRadius(dpToPx(8));
 
         if (card.isMatched()) {
 
             background.setColor(Color.rgb(45, 105, 55));
 
+            cardView.setImageResource(card.getImageResource());
+
             cardView.setAlpha(0.65f);
 
         } else if (card.isFaceUp()) {
 
-            background.setColor(Color.rgb(255, 255, 255));
+            background.setColor(Color.WHITE);
+
+            cardView.setImageResource(card.getImageResource());
 
             cardView.setAlpha(1f);
 
@@ -268,25 +322,12 @@ public class MainActivity extends AppCompatActivity {
 
             background.setColor(Color.rgb(76, 160, 65));
 
+            cardView.setImageResource(R.drawable.card_back);
+
             cardView.setAlpha(1f);
         }
 
         cardView.setBackground(background);
-
-        if (card.isFaceUp() || card.isMatched()) {
-
-            int imageId = card.getImageResource();
-
-            cardView.setText(fruits[imageId - 1]);
-
-            cardView.setTextColor(Color.BLACK);
-
-        } else {
-
-            cardView.setText("?");
-
-            cardView.setTextColor(Color.WHITE);
-        }
     }
 
     // Xử lý người chơi chọn thẻ
@@ -299,7 +340,6 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        // Cập nhật giao diện
         refreshBoard();
 
         updateScore();
@@ -318,14 +358,16 @@ public class MainActivity extends AppCompatActivity {
 
         } else if (result == GameManager.FlipResult.MISMATCH) {
 
-            // Đợi 1 giây rồi úp lại hai thẻ
-            handler.postDelayed(() -> {
+            pendingMismatchRunnable = () -> {
 
                 gameManager.hideUnmatchedCards();
 
                 refreshBoard();
 
-            }, 1000);
+                pendingMismatchRunnable = null;
+            };
+
+            handler.postDelayed(pendingMismatchRunnable, 1000);
         }
     }
 
@@ -336,9 +378,9 @@ public class MainActivity extends AppCompatActivity {
 
             View view = gameBoard.getChildAt(i);
 
-            if (view instanceof TextView) {
+            if (view instanceof ImageView) {
 
-                updateCardView((TextView) view, i);
+                updateCardView((ImageView) view, i);
             }
         }
     }
@@ -380,16 +422,27 @@ public class MainActivity extends AppCompatActivity {
                 .show();
     }
 
-    // Mở Settings
+    // Cài đặt nhạc nền
     private void openSettings() {
+
+        String[] settings = {
+                "Background music"
+        };
+
+        boolean[] checkedItems = {
+                musicEnabled
+        };
 
         new AlertDialog.Builder(this)
                 .setTitle("Settings")
-                .setMessage(
-                        "Music settings will be implemented "
-                                + "in the next stage."
+                .setMultiChoiceItems(
+                        settings,
+                        checkedItems,
+                        (dialog, which, isChecked) -> {
+                            setMusicEnabled(isChecked);
+                        }
                 )
-                .setPositiveButton("OK", null)
+                .setPositiveButton("Close", null)
                 .show();
     }
 
@@ -403,10 +456,45 @@ public class MainActivity extends AppCompatActivity {
         );
     }
 
+    // Khi Activity hiển thị trở lại
+    @Override
+    protected void onResume() {
+        super.onResume();
+
+        if (musicEnabled && backgroundPlayer != null
+                && !backgroundPlayer.isPlaying()) {
+
+            backgroundPlayer.start();
+        }
+    }
+
+    // Khi Activity tạm dừng
+    @Override
+    protected void onPause() {
+        super.onPause();
+
+        if (backgroundPlayer != null
+                && backgroundPlayer.isPlaying()) {
+
+            backgroundPlayer.pause();
+        }
+    }
+
+    // Giải phóng tài nguyên
     @Override
     protected void onDestroy() {
 
         handler.removeCallbacksAndMessages(null);
+
+        if (backgroundPlayer != null) {
+
+            if (backgroundPlayer.isPlaying()) {
+                backgroundPlayer.stop();
+            }
+
+            backgroundPlayer.release();
+            backgroundPlayer = null;
+        }
 
         super.onDestroy();
     }

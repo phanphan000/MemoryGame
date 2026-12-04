@@ -62,21 +62,7 @@ Before running this project, install:
 - The JDK used to run Gradle is separate from the Java source compatibility configured for the application.
 - An internet connection is required during the initial build to download Gradle and project dependencies.
 
-## 4. Clone the Repository
-
-Open a terminal and run:
-
-```bash
-git clone https://github.com/phanphan000/MemoryGame.git
-```
-
-Navigate to the project directory:
-
-```bash
-cd MemoryGame
-```
-
-## 5. Open the Project
+## 4. Open the Project
 
 ### Option A: Android Studio (Recommended)
 
@@ -93,7 +79,7 @@ cd MemoryGame
 3. Open the integrated terminal.
 4. Run the Gradle build command described below.
 
-## 6. Configure Android SDK
+## 5. Configure Android SDK
 
 Android Studio usually handles Android SDK configuration automatically.
 
@@ -119,7 +105,7 @@ sdk.dir=/home/YOUR_USERNAME/Android/Sdk
 - Do not commit `local.properties` to GitHub.
 - Each developer should configure their own local SDK path.
 
-## 7. Build the Project
+## 6. Build the Project
 
 ### Windows
 
@@ -142,7 +128,7 @@ If the build succeeds, the debug APK will be generated at:
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## 8. Run the Application
+## 7. Run the Application
 
 You can run the application using either:
 
@@ -161,7 +147,7 @@ Alternatively, install the generated APK using ADB:
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## 9. Project Structure
+## 8. Project Structure
 
 ```text
 MemoryGame/
@@ -201,7 +187,7 @@ MemoryGame/
 └── README.md
 ```
 
-## 10. Game Rules
+## 9. Game Rules
 
 1. Select a board size from the dropdown menu.
 2. All cards are shuffled and placed face down.
@@ -212,7 +198,7 @@ MemoryGame/
 
 The game tracks the score and number of attempts.
 
-## 11. Assets
+## 10. Assets
 
 The project includes:
 
@@ -224,7 +210,7 @@ All assets are stored locally in the Android resource folders and are packaged i
 
 No external image or music URL is required.
 
-## 12. Troubleshooting
+## 11. Troubleshooting
 
 ### Gradle build fails
 
